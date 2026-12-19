@@ -25,6 +25,9 @@
           "recent_days": "Number of days the \"Random recent image\" picks from"
         }
       }
+    },
+    "abort": {
+      "cannot_connect": "[%key:common::config_flow::error::cannot_connect%]"
     }
   }
 }

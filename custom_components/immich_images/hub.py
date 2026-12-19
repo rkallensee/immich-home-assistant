@@ -1,13 +1,18 @@
 """Hub for Immich integration."""
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timezone
+import json
 import logging
+from typing import Any
 from urllib.parse import urljoin
 
 import aiohttp
 
+from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 _HEADER_API_KEY = "x-api-key"
 _LOGGER = logging.getLogger(__name__)
@@ -15,105 +20,126 @@ _LOGGER = logging.getLogger(__name__)
 # Immich serves previews as JPEG, or as WebP when its image settings say so
 _ALLOWED_MIME_TYPES = ["image/png", "image/jpeg", "image/webp"]
 
+# How long one request to Immich may take in total
+_TIMEOUT = aiohttp.ClientTimeout(total=30)
+
+# How much of an error response body is logged
+_LOGGED_BODY_LENGTH = 500
+
 
 class ImmichHub:
     """Immich API hub."""
 
-    def __init__(self, host: str, api_key: str) -> None:
+    def __init__(self, hass: HomeAssistant, host: str, api_key: str) -> None:
         """Initialize."""
+        # Home Assistant's shared session: it reuses connections and is closed by Home Assistant
+        self._session = async_get_clientsession(hass)
         self.host = host
         self.api_key = api_key
 
-    async def authenticate(self) -> bool:
-        """Test if we can authenticate with the host."""
+    async def _request(
+        self,
+        method: str,
+        path: str,
+        payload: dict | None = None,
+        accept: str = "application/json",
+    ) -> tuple[int, bytes, str]:
+        """Send one request and return its status, body and content type.
+
+        A connection problem or a timeout raises CannotConnect.
+        """
+        url = urljoin(self.host, path)
+        headers = {"Accept": accept, _HEADER_API_KEY: self.api_key}
+
         try:
-            async with aiohttp.ClientSession() as session:
-                url = urljoin(self.host, "/api/auth/validateToken")
-                headers = {"Accept": "application/json", _HEADER_API_KEY: self.api_key}
-
-                async with session.post(url=url, headers=headers) as response:
-                    if response.status != 200:
-                        raw_result = await response.text()
-                        _LOGGER.error("Error from API: body=%s", raw_result)
-                        return False
-
-                    auth_result = await response.json()
-
-                    if not auth_result.get("authStatus"):
-                        raw_result = await response.text()
-                        _LOGGER.error("Error from API: body=%s", raw_result)
-                        return False
-
-                    return True
-        except aiohttp.ClientError as exception:
-            _LOGGER.error("Error connecting to the API: %s", exception)
+            async with self._session.request(
+                method, url, headers=headers, json=payload, timeout=_TIMEOUT
+            ) as response:
+                return response.status, await response.read(), response.content_type
+        except (aiohttp.ClientError, asyncio.TimeoutError) as exception:
+            _LOGGER.error("Error connecting to the API: %r", exception)
             raise CannotConnect from exception
+
+    async def _request_json(
+        self, method: str, path: str, payload: dict | None = None
+    ) -> Any:
+        """Send a request that must succeed and return its decoded JSON body.
+
+        Any other answer raises ApiError.
+        """
+        status, body, _content_type = await self._request(method, path, payload)
+
+        if status != 200:
+            _LOGGER.error(
+                "Error from API: status=%d body=%s", status, body[:_LOGGED_BODY_LENGTH]
+            )
+            raise ApiError()
+
+        try:
+            return json.loads(body)
+        except ValueError as exception:
+            # e.g. the error page of a reverse proxy
+            _LOGGER.error("Error from API: not JSON: %s", body[:_LOGGED_BODY_LENGTH])
+            raise ApiError() from exception
+
+    async def authenticate(self) -> bool:
+        """Test if we can authenticate with the host.
+
+        False only when Immich does not accept the API key. Any other error
+        (e.g. Immich or its reverse proxy still starting) raises CannotConnect.
+        """
+        status, body, _content_type = await self._request(
+            "POST", "/api/auth/validateToken"
+        )
+
+        if status in (401, 403):
+            _LOGGER.error("Error from API: body=%s", body[:_LOGGED_BODY_LENGTH])
+            return False
+
+        if status != 200:
+            _LOGGER.error(
+                "Error from API: status=%d body=%s", status, body[:_LOGGED_BODY_LENGTH]
+            )
+            raise CannotConnect(f"Immich answered with status {status}")
+
+        try:
+            auth_result = json.loads(body)
+        except ValueError as exception:
+            _LOGGER.error("Error from API: not JSON: %s", body[:_LOGGED_BODY_LENGTH])
+            raise CannotConnect("Immich did not answer with JSON") from exception
+
+        if not isinstance(auth_result, dict) or not auth_result.get("authStatus"):
+            _LOGGER.error("Error from API: body=%s", body[:_LOGGED_BODY_LENGTH])
+            return False
+
+        return True
 
     async def get_my_user_info(self) -> dict:
         """Get user info."""
-        try:
-            async with aiohttp.ClientSession() as session:
-                url = urljoin(self.host, "/api/users/me")
-                headers = {"Accept": "application/json", _HEADER_API_KEY: self.api_key}
-
-                async with session.get(url=url, headers=headers) as response:
-                    if response.status != 200:
-                        raw_result = await response.text()
-                        _LOGGER.error("Error from API: body=%s", raw_result)
-                        raise ApiError()
-
-                    user_info: dict = await response.json()
-
-                    return user_info
-        except aiohttp.ClientError as exception:
-            _LOGGER.error("Error connecting to the API: %s", exception)
-            raise CannotConnect from exception
+        return await self._request_json("GET", "/api/users/me")
 
     async def get_asset_info(self, asset_id: str) -> dict | None:
         """Get asset info."""
-        try:
-            async with aiohttp.ClientSession() as session:
-                url = urljoin(self.host, f"/api/assets/{asset_id}")
-                headers = {"Accept": "application/json", _HEADER_API_KEY: self.api_key}
-
-                async with session.get(url=url, headers=headers) as response:
-                    if response.status != 200:
-                        raw_result = await response.text()
-                        _LOGGER.error("Error from API: body=%s", raw_result)
-                        raise ApiError()
-
-                    asset_info: dict = await response.json()
-
-                    return asset_info
-        except aiohttp.ClientError as exception:
-            _LOGGER.error("Error connecting to the API: %s", exception)
-            raise CannotConnect from exception
+        return await self._request_json("GET", f"/api/assets/{asset_id}")
 
     async def download_asset(self, asset_id: str) -> tuple[bytes, str] | None:
         """Download the asset's preview: its bytes and content type.
 
         None when Immich refuses it or it is not a picture Home Assistant can show.
         """
-        try:
-            async with aiohttp.ClientSession() as session:
-                url = urljoin(self.host, f"/api/assets/{asset_id}/thumbnail?size=preview")
-                headers = {_HEADER_API_KEY: self.api_key}
+        status, body, content_type = await self._request(
+            "GET", f"/api/assets/{asset_id}/thumbnail?size=preview", accept="*/*"
+        )
 
-                async with session.get(url=url, headers=headers) as response:
-                    if response.status != 200:
-                        _LOGGER.error("Error from API: status=%d", response.status)
-                        return None
+        if status != 200:
+            _LOGGER.error("Error from API: status=%d", status)
+            return None
 
-                    if response.content_type not in _ALLOWED_MIME_TYPES:
-                        _LOGGER.error(
-                            "MIME type is not supported: %s", response.content_type
-                        )
-                        return None
+        if content_type not in _ALLOWED_MIME_TYPES:
+            _LOGGER.error("MIME type is not supported: %s", content_type)
+            return None
 
-                    return await response.read(), response.content_type
-        except aiohttp.ClientError as exception:
-            _LOGGER.error("Error connecting to the API: %s", exception)
-            raise CannotConnect from exception
+        return body, content_type
 
     async def search_random_images(
         self,
@@ -143,43 +169,20 @@ class ImmichHub:
                 )
             }
 
-        try:
-            async with aiohttp.ClientSession() as session:
-                url = urljoin(self.host, "/api/search/random")
-                headers = {"Accept": "application/json", _HEADER_API_KEY: self.api_key}
-                payload = {"size": size, "filter": search_filter}
+        assets = await self._request_json(
+            "POST", "/api/search/random", {"size": size, "filter": search_filter}
+        )
 
-                async with session.post(url=url, headers=headers, json=payload) as response:
-                    if response.status != 200:
-                        raw_result = await response.text()
-                        _LOGGER.error("Error from API: body=%s", raw_result)
-                        raise ApiError()
+        if not isinstance(assets, list):
+            _LOGGER.error("Error from API: random search did not answer with a list")
+            raise ApiError()
 
-                    assets: list[dict] = await response.json()
-                    return assets
-        except aiohttp.ClientError as exception:
-            _LOGGER.error("Error connecting to the API: %s", exception)
-            raise CannotConnect from exception
+        return [asset for asset in assets if isinstance(asset, dict)]
 
     async def list_all_albums(self) -> list[dict]:
         """List all albums."""
-        try:
-            async with aiohttp.ClientSession() as session:
-                url = urljoin(self.host, "/api/albums")
-                headers = {"Accept": "application/json", _HEADER_API_KEY: self.api_key}
+        return await self._request_json("GET", "/api/albums")
 
-                async with session.get(url=url, headers=headers) as response:
-                    if response.status != 200:
-                        raw_result = await response.text()
-                        _LOGGER.error("Error from API: body=%s", raw_result)
-                        raise ApiError()
-
-                    album_list: list[dict] = await response.json()
-
-                    return album_list
-        except aiohttp.ClientError as exception:
-            _LOGGER.error("Error connecting to the API: %s", exception)
-            raise CannotConnect from exception
 
 class CannotConnect(HomeAssistantError):
     """Error to indicate we cannot connect."""

@@ -15,7 +15,7 @@ from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import config_validation as cv
 
 from .const import CONF_RECENT_DAYS, CONF_WATCHED_ALBUMS, DEFAULT_RECENT_DAYS, DOMAIN
-from .hub import CannotConnect, ImmichHub, InvalidAuth
+from .hub import ApiError, CannotConnect, ImmichHub, InvalidAuth
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -36,7 +36,7 @@ async def validate_input(hass: HomeAssistant, data: dict[str, Any]) -> dict[str,
     url = url_normalize(data[CONF_HOST])
     api_key = data[CONF_API_KEY]
 
-    hub = ImmichHub(host=url, api_key=api_key)
+    hub = ImmichHub(hass, host=url, api_key=api_key)
 
     if not await hub.authenticate():
         raise InvalidAuth
@@ -105,13 +105,15 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         # Get a connection to the hub in order to list the available albums
         url = url_normalize(self.config_entry.data[CONF_HOST])
         api_key = self.config_entry.data[CONF_API_KEY]
-        hub = ImmichHub(host=url, api_key=api_key)
+        hub = ImmichHub(self.hass, host=url, api_key=api_key)
 
-        if not await hub.authenticate():
-            raise InvalidAuth
-
-        # Get the list of albums and create a mapping of album id to album name
-        albums = await hub.list_all_albums()
+        try:
+            if not await hub.authenticate():
+                raise InvalidAuth
+            # Get the list of albums and create a mapping of album id to album name
+            albums = await hub.list_all_albums()
+        except (ApiError, CannotConnect, InvalidAuth):
+            return self.async_abort(reason="cannot_connect")
         album_map = {album["id"]: album["albumName"] for album in albums}
 
         # Filter out any album ids that are no longer returned by the API

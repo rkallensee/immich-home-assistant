@@ -6,14 +6,13 @@ from datetime import datetime, timedelta
 import logging
 
 from homeassistant.components.image import ImageEntity
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_API_KEY, CONF_HOST
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
+from . import ImmichConfigEntry
 from .const import CONF_RECENT_DAYS, CONF_WATCHED_ALBUMS, DEFAULT_RECENT_DAYS, DOMAIN
 from .hub import ImmichHub
 
@@ -28,14 +27,13 @@ _LOGGER = logging.getLogger(__name__)
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    config_entry: ConfigEntry,
+    config_entry: ImmichConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up Immich image platform."""
 
-    hub = ImmichHub(
-        host=config_entry.data[CONF_HOST], api_key=config_entry.data[CONF_API_KEY]
-    )
+    hub = config_entry.runtime_data.hub
+    albums = config_entry.runtime_data.albums
 
     recent_days = config_entry.options.get(CONF_RECENT_DAYS, DEFAULT_RECENT_DAYS)
 
@@ -55,17 +53,10 @@ async def async_setup_entry(
             ImmichImageAlbum(
                 hass, hub, album_id=album["id"], album_name=album["albumName"]
             )
-            for album in await hub.list_all_albums()
+            for album in albums
             if album["id"] in watched_albums
         ]
     )
-
-    config_entry.async_on_unload(config_entry.add_update_listener(update_listener))
-
-
-async def update_listener(hass: HomeAssistant, config_entry: ConfigEntry) -> None:
-    """Handle options updates."""
-    await hass.config_entries.async_reload(config_entry.entry_id)
 
 
 class BaseImmichImage(ImageEntity):
