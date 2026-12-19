@@ -12,7 +12,8 @@ from homeassistant.exceptions import HomeAssistantError
 _HEADER_API_KEY = "x-api-key"
 _LOGGER = logging.getLogger(__name__)
 
-_ALLOWED_MIME_TYPES = ["image/png", "image/jpeg"]
+# Immich serves previews as JPEG, or as WebP when its image settings say so
+_ALLOWED_MIME_TYPES = ["image/png", "image/jpeg", "image/webp"]
 
 
 class ImmichHub:
@@ -88,8 +89,11 @@ class ImmichHub:
             _LOGGER.error("Error connecting to the API: %s", exception)
             raise CannotConnect from exception
 
-    async def download_asset(self, asset_id: str) -> bytes | None:
-        """Download the asset."""
+    async def download_asset(self, asset_id: str) -> tuple[bytes, str] | None:
+        """Download the asset's preview: its bytes and content type.
+
+        None when Immich refuses it or it is not a picture Home Assistant can show.
+        """
         try:
             async with aiohttp.ClientSession() as session:
                 url = urljoin(self.host, f"/api/assets/{asset_id}/thumbnail?size=preview")
@@ -106,7 +110,7 @@ class ImmichHub:
                         )
                         return None
 
-                    return await response.read()
+                    return await response.read(), response.content_type
         except aiohttp.ClientError as exception:
             _LOGGER.error("Error connecting to the API: %s", exception)
             raise CannotConnect from exception
