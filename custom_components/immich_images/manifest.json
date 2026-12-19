@@ -10,6 +10,6 @@
   "issue_tracker": "https://github.com/rkallensee/immich-home-assistant/issues",
   "requirements": [],
   "ssdp": [],
-  "version": "1.0.0",
+  "version": "1.0.1",
   "zeroconf": []
 }
