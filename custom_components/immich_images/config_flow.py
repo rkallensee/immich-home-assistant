@@ -4,9 +4,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 import logging
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlsplit, urlunsplit
 
-from url_normalize import url_normalize
 import voluptuous as vol
 
 from homeassistant import config_entries
@@ -39,13 +38,30 @@ STEP_USER_DATA_SCHEMA = vol.Schema(
 STEP_REAUTH_DATA_SCHEMA = vol.Schema({vol.Required(CONF_API_KEY): str})
 
 
+def normalize_host(host: str) -> str:
+    """Normalize the Immich URL the user entered.
+
+    Adds https:// when no scheme is given, lowercases the scheme and host name
+    and adds a trailing slash when there is no path, e.g.
+    "Immich.local:2283" becomes "https://immich.local:2283/".
+    """
+    host = host.strip()
+    if "://" not in host:
+        host = f"https://{host}"
+
+    parts = urlsplit(host)
+    return urlunsplit(
+        (parts.scheme.lower(), parts.netloc.lower(), parts.path or "/", parts.query, "")
+    )
+
+
 async def validate_input(hass: HomeAssistant, data: dict[str, Any]) -> dict[str, Any]:
     """Validate the user input allows us to connect.
 
     Data has the keys from STEP_USER_DATA_SCHEMA with values provided by the user.
     """
 
-    url = url_normalize(data[CONF_HOST])
+    url = normalize_host(data[CONF_HOST])
     api_key = data[CONF_API_KEY]
 
     hub = ImmichHub(hass, host=url, api_key=api_key)
@@ -152,7 +168,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             return self.async_create_entry(title="", data=user_input)
 
         # Get a connection to the hub in order to list the available albums
-        url = url_normalize(self.config_entry.data[CONF_HOST])
+        url = self.config_entry.data[CONF_HOST]
         api_key = self.config_entry.data[CONF_API_KEY]
         hub = ImmichHub(self.hass, host=url, api_key=api_key)
 

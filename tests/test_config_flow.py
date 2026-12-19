@@ -6,7 +6,9 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_API_KEY, CONF_HOST
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+import pytest
 
+from custom_components.immich_images.config_flow import normalize_host
 from custom_components.immich_images.const import (
     CONF_RECENT_DAYS,
     CONF_REFRESH_INTERVAL,
@@ -114,3 +116,18 @@ async def test_reauth_flow_rejected_api_key(hass: HomeAssistant, config_entry, a
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "invalid_auth"}
     assert config_entry.data[CONF_API_KEY] == "test-api-key"
+
+
+@pytest.mark.parametrize(
+    ("entered", "expected"),
+    [
+        ("immich.local:2283", "https://immich.local:2283/"),
+        ("http://Immich.Local:2283", "http://immich.local:2283/"),
+        ("https://example.test/immich", "https://example.test/immich"),
+        (" http://192.168.1.5:2283/ ", "http://192.168.1.5:2283/"),
+        ("http://example.test:2283/photos/", "http://example.test:2283/photos/"),
+    ],
+)
+def test_normalize_host(entered, expected):
+    """URLs are normalized the same way as with the former url-normalize package."""
+    assert normalize_host(entered) == expected

@@ -8,7 +8,7 @@
   "homekit": {},
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/rkallensee/immich-home-assistant/issues",
-  "requirements": ["url-normalize==1.4.3"],
+  "requirements": [],
   "ssdp": [],
   "version": "0.5.0",
   "zeroconf": []

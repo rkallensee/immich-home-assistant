@@ -1,4 +1,3 @@
 # Test dependencies: Home Assistant's test harness (it pins the Home Assistant
-# version it tests against) and the integration's own requirements
+# version it tests against)
 pytest-homeassistant-custom-component==0.13.375
-url-normalize==1.4.3
