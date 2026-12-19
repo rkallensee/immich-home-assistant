@@ -1,4 +1,4 @@
-# Immich Images × Home Assistant ![GitHub Release](https://img.shields.io/github/v/release/rkallensee/immich-home-assistant) ![Validation status](https://img.shields.io/github/actions/workflow/status/rkallensee/immich-home-assistant/validate.yml?label=validation)
+# Immich Images × Home Assistant ![GitHub Release](https://img.shields.io/github/v/release/rkallensee/immich-home-assistant) ![Validation status](https://img.shields.io/github/actions/workflow/status/rkallensee/immich-home-assistant/validate.yml?label=validation) ![Tests status](https://img.shields.io/github/actions/workflow/status/rkallensee/immich-home-assistant/tests.yml?label=tests)
 
 This custom integration for Home Assistant allows you to display random pictures from your Immich instance right inside your dashboards.
 
@@ -113,4 +113,14 @@ tap_action:
   perform_action: immich_images.next_image
   target:
     entity_id: image.immich_images_random_image
+```
+
+## Development
+
+The tests run against Home Assistant's test harness with a mocked Immich server:
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements_test.txt
+.venv/bin/python -m pytest
 ```
