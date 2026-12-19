@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="frame" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3b4cca"/>
+      <stop offset="1" stop-color="#6a2fb8"/>
+    </linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7fd3ff"/>
+      <stop offset="1" stop-color="#d9f2ff"/>
+    </linearGradient>
+    <linearGradient id="hillBack" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3fae7a"/>
+      <stop offset="1" stop-color="#2b8a5e"/>
+    </linearGradient>
+    <linearGradient id="hillFront" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5cc98b"/>
+      <stop offset="1" stop-color="#36a36a"/>
+    </linearGradient>
+    <clipPath id="photo">
+      <rect x="56" y="56" width="400" height="400" rx="36"/>
+    </clipPath>
+  </defs>
+
+  <!-- frame -->
+  <rect x="0" y="0" width="512" height="512" rx="96" fill="url(#frame)"/>
+
+  <!-- photo -->
+  <g clip-path="url(#photo)">
+    <rect x="56" y="56" width="400" height="400" fill="url(#sky)"/>
+    <circle cx="350" cy="150" r="52" fill="#ffc83d"/>
+    <path d="M56 380 L180 230 L262 320 L330 250 L456 390 L456 456 L56 456 Z" fill="url(#hillBack)"/>
+    <path d="M56 420 Q170 330 280 390 T456 380 L456 456 L56 456 Z" fill="url(#hillFront)"/>
+  </g>
+
+  <!-- dice badge: random -->
+  <g transform="translate(308 308) rotate(-12 88 88)">
+    <rect x="0" y="0" width="176" height="176" rx="38" fill="#ffffff" stroke="#3b2a8f" stroke-width="13"/>
+    <circle cx="48" cy="48" r="18" fill="#3b2a8f"/>
+    <circle cx="88" cy="88" r="18" fill="#3b2a8f"/>
+    <circle cx="128" cy="128" r="18" fill="#3b2a8f"/>
+  </g>
+</svg>
