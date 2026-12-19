@@ -126,3 +126,7 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements_test.txt
 .venv/bin/python -m pytest
 ```
+
+## Credits
+
+This integration started as a fork of [outadoc/immich-home-assistant](https://github.com/outadoc/immich-home-assistant) by [@outadoc](https://github.com/outadoc), which hasn't been updated since 2024. Thanks for the original work!
