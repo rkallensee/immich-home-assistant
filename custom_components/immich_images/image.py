@@ -12,8 +12,9 @@ from homeassistant.const import CONF_API_KEY, CONF_HOST
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
 
-from .const import CONF_WATCHED_ALBUMS, DOMAIN
+from .const import CONF_RECENT_DAYS, CONF_WATCHED_ALBUMS, DEFAULT_RECENT_DAYS, DOMAIN
 from .hub import ImmichHub
 
 SCAN_INTERVAL = timedelta(minutes=5)
@@ -35,8 +36,16 @@ async def async_setup_entry(
         host=config_entry.data[CONF_HOST], api_key=config_entry.data[CONF_API_KEY]
     )
 
-    # Create entity for random favorite image
-    async_add_entities([ImmichImageFavorite(hass, hub), ImmichImageAll(hass, hub)])
+    recent_days = config_entry.options.get(CONF_RECENT_DAYS, DEFAULT_RECENT_DAYS)
+
+    # Create entities for a random favorite, a random recent and a random image
+    async_add_entities(
+        [
+            ImmichImageFavorite(hass, hub),
+            ImmichImageRecent(hass, hub, recent_days=recent_days),
+            ImmichImageAll(hass, hub),
+        ]
+    )
 
     # Create entities for random image from each watched album
     watched_albums = config_entry.options.get(CONF_WATCHED_ALBUMS, [])
@@ -156,26 +165,64 @@ class BaseImmichImage(ImageEntity):
             self.async_write_ha_state()
 
 
-class ImmichImageFavorite(BaseImmichImage):
+class BaseRandomSearchImmichImage(BaseImmichImage):
+    """Base image entity that lets the Immich server pick a random image.
+
+    The server picks from the whole library, so no list of asset IDs is cached.
+    """
+
+    # Only consider images marked as favorite
+    _favorites_only = False
+
+    def _taken_after(self) -> datetime | None:
+        """Only consider images taken after this point in time (None: no limit)."""
+        return None
+
+    async def _get_next_asset_id(self) -> str | None:
+        """Ask the Immich server for one random image."""
+        assets = await self.hub.search_random_images(
+            size=1,
+            taken_after=self._taken_after(),
+            favorites_only=self._favorites_only,
+        )
+
+        if not assets:
+            _LOGGER.error("No assets are available")
+            return None
+
+        return assets[0]["id"]
+
+
+class ImmichImageFavorite(BaseRandomSearchImmichImage):
     """Image entity for Immich that displays a random image from the user's favorites."""
 
     _attr_unique_id = "favorite_image"
     _attr_name = "Immich Images: Random favorite image"
-
-    async def _refresh_available_asset_ids(self) -> list[str] | None:
-        """Refresh the list of available asset IDs."""
-        return [image["id"] for image in await self.hub.list_favorite_images()]
+    _favorites_only = True
 
 
-class ImmichImageAll(BaseImmichImage):
-    """Image entity for Immich that displays a random image from all available images"""
+class ImmichImageAll(BaseRandomSearchImmichImage):
+    """Image entity for Immich that displays a random image from the whole library."""
 
     _attr_unique_id = "any_image"
     _attr_name = "Immich Images: Random image"
 
-    async def _refresh_available_asset_ids(self) -> list[str] | None:
-        """Refresh the list of available asset IDs."""
-        return [image["id"] for image in await self.hub.list_all_images()]
+
+class ImmichImageRecent(BaseRandomSearchImmichImage):
+    """Image entity for Immich that displays a random image taken in the last days."""
+
+    _attr_unique_id = "recent_image"
+    _attr_name = "Immich Images: Random recent image"
+
+    def __init__(self, hass: HomeAssistant, hub: ImmichHub, recent_days: int) -> None:
+        """Initialize the Immich image entity."""
+        super().__init__(hass, hub)
+        self._recent_days = recent_days
+        self._attr_extra_state_attributes["recent_days"] = recent_days
+
+    def _taken_after(self) -> datetime | None:
+        """Only consider images taken within the configured number of days."""
+        return dt_util.utcnow() - timedelta(days=self._recent_days)
 
 
 class ImmichImageAlbum(BaseImmichImage):

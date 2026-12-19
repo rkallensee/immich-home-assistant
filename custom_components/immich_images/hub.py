@@ -1,6 +1,7 @@
 """Hub for Immich integration."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import logging
 from urllib.parse import urljoin
 
@@ -110,13 +111,36 @@ class ImmichHub:
             _LOGGER.error("Error connecting to the API: %s", exception)
             raise CannotConnect from exception
 
-    async def list_all_images(self) -> list[dict]:
-        """List all images."""
+    async def search_random_images(
+        self,
+        size: int = 1,
+        taken_after: datetime | None = None,
+        favorites_only: bool = False,
+    ) -> list[dict]:
+        """Get random images from the timeline, picked by the Immich server.
+
+        Optionally limited to favorites, or to images taken after the given
+        point in time. Uses the structured `filter` object, which needs
+        Immich 3.2 or later.
+        """
+        search_filter: dict = {
+            "type": {"eq": "IMAGE"},
+            "visibility": {"eq": "timeline"},
+        }
+        if favorites_only:
+            search_filter["isFavorite"] = {"eq": True}
+        if taken_after is not None:
+            search_filter["takenAt"] = {
+                "gte": taken_after.astimezone(timezone.utc).isoformat(
+                    timespec="seconds"
+                )
+            }
+
         try:
             async with aiohttp.ClientSession() as session:
-                url = urljoin(self.host, "/api/search/metadata")
+                url = urljoin(self.host, "/api/search/random")
                 headers = {"Accept": "application/json", _HEADER_API_KEY: self.api_key}
-                payload = {"type": "IMAGE"}
+                payload = {"size": size, "filter": search_filter}
 
                 async with session.post(url=url, headers=headers, json=payload) as response:
                     if response.status != 200:
@@ -124,29 +148,7 @@ class ImmichHub:
                         _LOGGER.error("Error from API: body=%s", raw_result)
                         raise ApiError()
 
-                    images = await response.json()
-                    assets: list[dict] = images["assets"]["items"]
-                    return assets
-        except aiohttp.ClientError as exception:
-            _LOGGER.error("Error connecting to the API: %s", exception)
-            raise CannotConnect from exception
-
-    async def list_favorite_images(self) -> list[dict]:
-        """List all favorite images."""
-        try:
-            async with aiohttp.ClientSession() as session:
-                url = urljoin(self.host, "/api/search/metadata")
-                headers = {"Accept": "application/json", _HEADER_API_KEY: self.api_key}
-                payload = {"isFavorite": True, "type": "IMAGE"}
-
-                async with session.post(url=url, headers=headers, json=payload) as response:
-                    if response.status != 200:
-                        raw_result = await response.text()
-                        _LOGGER.error("Error from API: body=%s", raw_result)
-                        raise ApiError()
-
-                    favorites = await response.json()
-                    assets: list[dict] = favorites["assets"]["items"]
+                    assets: list[dict] = await response.json()
                     return assets
         except aiohttp.ClientError as exception:
             _LOGGER.error("Error connecting to the API: %s", exception)

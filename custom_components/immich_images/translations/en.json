@@ -21,7 +21,8 @@
         "step": {
             "init": {
                 "data": {
-                    "watched_albums": "Albums for which entities will be created"
+                    "watched_albums": "Albums for which entities will be created",
+                    "recent_days": "Number of days the \"Random recent image\" picks from"
                 }
             }
         }

@@ -14,7 +14,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import config_validation as cv
 
-from .const import CONF_WATCHED_ALBUMS, DOMAIN
+from .const import CONF_RECENT_DAYS, CONF_WATCHED_ALBUMS, DEFAULT_RECENT_DAYS, DOMAIN
 from .hub import CannotConnect, ImmichHub, InvalidAuth
 
 _LOGGER = logging.getLogger(__name__)
@@ -129,7 +129,13 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                     vol.Required(
                         CONF_WATCHED_ALBUMS,
                         default=current_albums_value,
-                    ): cv.multi_select(album_map)
+                    ): cv.multi_select(album_map),
+                    vol.Required(
+                        CONF_RECENT_DAYS,
+                        default=self.config_entry.options.get(
+                            CONF_RECENT_DAYS, DEFAULT_RECENT_DAYS
+                        ),
+                    ): vol.All(vol.Coerce(int), vol.Range(min=1, max=3650)),
                 }
             ),
         )

@@ -57,7 +57,16 @@ You could even display in onto a Nest Hub device with the [Home Assistant Cast](
 
 ## How does it work?
 
-The integration can provide multiple `image` entities, which each correspond to an album. Each entity will switch to a new random image every 5 minutes.
+The integration provides several `image` entities. Each entity will switch to a new random image every 5 minutes.
+
+| Entity | Shows |
+| --- | --- |
+| Random favorite image | A random image from your favorites |
+| Random recent image | A random image taken in the last 30 days (configurable, see below) |
+| Random image | A random image from your whole library |
+| One entity per exposed album | A random image from that album |
+
+The random favorite image, random recent image and random image are picked by your Immich server (the same way as in the Immich app's widget), so they need Immich 3.2 or later. Archived and hidden images are not shown.
 
 These entities can be displayed using standard lovelace cards − for example, the `picture`, or `picture-entity` cards.
 
@@ -75,7 +84,7 @@ You will need to enter your instance's URL and an API key. You can generate it f
 
 ### Exposing other albums
 
-By default, only the "Favorites" album is exposed as an entity.
+By default, no albums are exposed as entities.
 
 You can expose more albums on the integration's options page.
 
@@ -83,3 +92,7 @@ You can expose more albums on the integration's options page.
 > Exposing many albums might consume a lot of resources on your Home Assistant machine, and will also increase the number of calls to your Immich instance.
 
 <img src="assets/entity-list.png" width="600" alt="A list of four image entities provided by the Immich Images integration">
+
+### Changing the period of the random recent image
+
+The random recent image picks from images taken in the last 30 days by default. You can change the number of days on the integration's options page.
