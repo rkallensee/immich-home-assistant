@@ -4,7 +4,6 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timedelta
 import logging
-import random
 
 from homeassistant.components.image import ImageEntity
 from homeassistant.config_entries import ConfigEntry
@@ -18,9 +17,6 @@ from .const import CONF_RECENT_DAYS, CONF_WATCHED_ALBUMS, DEFAULT_RECENT_DAYS, D
 from .hub import ImmichHub
 
 SCAN_INTERVAL = timedelta(minutes=5)
-
-# How often to refresh the list of available asset IDs
-_ID_LIST_REFRESH_INTERVAL = timedelta(hours=12)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -68,7 +64,11 @@ async def update_listener(hass: HomeAssistant, config_entry: ConfigEntry) -> Non
 
 
 class BaseImmichImage(ImageEntity):
-    """Base image entity for Immich. Subclasses will define where the random image comes from (e.g. favorite images, by album ID,..)."""
+    """Base image entity for Immich.
+
+    The Immich server picks a random image; subclasses narrow down where it
+    comes from (e.g. favorite images, an album, recent images).
+    """
 
     _attr_has_entity_name = True
 
@@ -76,8 +76,12 @@ class BaseImmichImage(ImageEntity):
     _attr_should_poll = True
 
     _current_image_bytes: bytes | None = None
-    _cached_available_asset_ids: list[str] | None = None
-    _available_asset_ids_last_updated: datetime | None = None
+
+    # Only consider images marked as favorite
+    _favorites_only = False
+
+    # Only consider images in this album
+    _album_id: str | None = None
 
     def __init__(self, hass: HomeAssistant, hub: ImmichHub) -> None:
         """Initialize the Immich image entity."""
@@ -106,31 +110,24 @@ class BaseImmichImage(ImageEntity):
 
         return self._current_image_bytes
 
-    async def _refresh_available_asset_ids(self) -> list[str] | None:
-        """Refresh the list of available asset IDs."""
-        raise NotImplementedError
+    def _taken_after(self) -> datetime | None:
+        """Only consider images taken after this point in time (None: no limit)."""
+        return None
 
     async def _get_next_asset_id(self) -> str | None:
-        """Get the asset id of the next image we want to display."""
-        if (
-            not self._available_asset_ids_last_updated
-            or (datetime.now() - self._available_asset_ids_last_updated)
-            > _ID_LIST_REFRESH_INTERVAL
-        ):
-            # If we don't have any available asset IDs yet, or the list is stale, refresh it
-            _LOGGER.debug("Refreshing available asset IDs")
-            self._cached_available_asset_ids = await self._refresh_available_asset_ids()
-            self._available_asset_ids_last_updated = datetime.now()
+        """Ask the Immich server for one random image."""
+        assets = await self.hub.search_random_images(
+            size=1,
+            taken_after=self._taken_after(),
+            favorites_only=self._favorites_only,
+            album_id=self._album_id,
+        )
 
-        if not self._cached_available_asset_ids:
-            # If we still don't have any available asset IDs, that's a problem
+        if not assets:
             _LOGGER.error("No assets are available")
             return None
 
-        # Select random item in list
-        random_asset = random.choice(self._cached_available_asset_ids)
-
-        return random_asset
+        return assets[0]["id"]
 
     async def _load_and_cache_next_image(self) -> None:
         """Download and cache the image."""
@@ -165,35 +162,7 @@ class BaseImmichImage(ImageEntity):
             self.async_write_ha_state()
 
 
-class BaseRandomSearchImmichImage(BaseImmichImage):
-    """Base image entity that lets the Immich server pick a random image.
-
-    The server picks from the whole library, so no list of asset IDs is cached.
-    """
-
-    # Only consider images marked as favorite
-    _favorites_only = False
-
-    def _taken_after(self) -> datetime | None:
-        """Only consider images taken after this point in time (None: no limit)."""
-        return None
-
-    async def _get_next_asset_id(self) -> str | None:
-        """Ask the Immich server for one random image."""
-        assets = await self.hub.search_random_images(
-            size=1,
-            taken_after=self._taken_after(),
-            favorites_only=self._favorites_only,
-        )
-
-        if not assets:
-            _LOGGER.error("No assets are available")
-            return None
-
-        return assets[0]["id"]
-
-
-class ImmichImageFavorite(BaseRandomSearchImmichImage):
+class ImmichImageFavorite(BaseImmichImage):
     """Image entity for Immich that displays a random image from the user's favorites."""
 
     _attr_unique_id = "favorite_image"
@@ -201,14 +170,14 @@ class ImmichImageFavorite(BaseRandomSearchImmichImage):
     _favorites_only = True
 
 
-class ImmichImageAll(BaseRandomSearchImmichImage):
+class ImmichImageAll(BaseImmichImage):
     """Image entity for Immich that displays a random image from the whole library."""
 
     _attr_unique_id = "any_image"
     _attr_name = "Immich Images: Random image"
 
 
-class ImmichImageRecent(BaseRandomSearchImmichImage):
+class ImmichImageRecent(BaseImmichImage):
     """Image entity for Immich that displays a random image taken in the last days."""
 
     _attr_unique_id = "recent_image"
@@ -236,9 +205,3 @@ class ImmichImageAlbum(BaseImmichImage):
         self._album_id = album_id
         self._attr_unique_id = album_id
         self._attr_name = f"Immich Images: {album_name}"
-
-    async def _refresh_available_asset_ids(self) -> list[str] | None:
-        """Refresh the list of available asset IDs."""
-        return [
-            image["id"] for image in await self.hub.list_album_images(self._album_id)
-        ]

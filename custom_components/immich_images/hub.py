@@ -116,12 +116,13 @@ class ImmichHub:
         size: int = 1,
         taken_after: datetime | None = None,
         favorites_only: bool = False,
+        album_id: str | None = None,
     ) -> list[dict]:
         """Get random images from the timeline, picked by the Immich server.
 
-        Optionally limited to favorites, or to images taken after the given
-        point in time. Uses the structured `filter` object, which needs
-        Immich 3.2 or later.
+        Optionally limited to favorites, to one album, or to images taken
+        after the given point in time. Uses the structured `filter` object,
+        which needs Immich 3.2 or later.
         """
         search_filter: dict = {
             "type": {"eq": "IMAGE"},
@@ -129,6 +130,8 @@ class ImmichHub:
         }
         if favorites_only:
             search_filter["isFavorite"] = {"eq": True}
+        if album_id is not None:
+            search_filter["albumIds"] = {"any": [album_id]}
         if taken_after is not None:
             search_filter["takenAt"] = {
                 "gte": taken_after.astimezone(timezone.utc).isoformat(
@@ -173,32 +176,6 @@ class ImmichHub:
         except aiohttp.ClientError as exception:
             _LOGGER.error("Error connecting to the API: %s", exception)
             raise CannotConnect from exception
-
-    async def list_album_images(self, album_id: str) -> list[dict]:
-        """List all images in an album."""
-        try:
-            async with aiohttp.ClientSession() as session:
-                url = urljoin(self.host, f"/api/albums/{album_id}")
-                headers = {"Accept": "application/json", _HEADER_API_KEY: self.api_key}
-
-                async with session.get(url=url, headers=headers) as response:
-                    if response.status != 200:
-                        raw_result = await response.text()
-                        _LOGGER.error("Error from API: body=%s", raw_result)
-                        raise ApiError()
-
-                    album_info: dict = await response.json()
-                    assets: list[dict] = album_info["assets"]
-
-                    filtered_assets: list[dict] = [
-                        asset for asset in assets if asset["type"] == "IMAGE"
-                    ]
-
-                    return filtered_assets
-        except aiohttp.ClientError as exception:
-            _LOGGER.error("Error connecting to the API: %s", exception)
-            raise CannotConnect from exception
-
 
 class CannotConnect(HomeAssistantError):
     """Error to indicate we cannot connect."""

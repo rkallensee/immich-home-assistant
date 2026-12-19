@@ -66,7 +66,7 @@ The integration provides several `image` entities. Each entity will switch to a 
 | Random image | A random image from your whole library |
 | One entity per exposed album | A random image from that album |
 
-The random favorite image, random recent image and random image are picked by your Immich server (the same way as in the Immich app's widget), so they need Immich 3.2 or later. Archived and hidden images are not shown.
+All images are picked at random by your Immich server (the same way as in the Immich app's widget), so the integration needs Immich 3.2 or later. Archived and hidden images are not shown.
 
 These entities can be displayed using standard lovelace cards − for example, the `picture`, or `picture-entity` cards.
 
