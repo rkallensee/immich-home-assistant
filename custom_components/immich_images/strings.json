@@ -30,5 +30,11 @@
     "abort": {
       "cannot_connect": "[%key:common::config_flow::error::cannot_connect%]"
     }
+  },
+  "services": {
+    "next_image": {
+      "name": "Next image",
+      "description": "Shows a new random image right away, instead of waiting for the refresh interval."
+    }
   }
 }

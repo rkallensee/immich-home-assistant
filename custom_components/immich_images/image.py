@@ -9,6 +9,7 @@ from homeassistant.components.image import ImageEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import DeviceInfo
+from homeassistant.helpers import entity_platform
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
@@ -21,6 +22,7 @@ from .const import (
     DEFAULT_RECENT_DAYS,
     DEFAULT_REFRESH_INTERVAL,
     DOMAIN,
+    SERVICE_NEXT_IMAGE,
 )
 from .hub import ImmichHub
 
@@ -40,6 +42,11 @@ async def async_setup_entry(
 
     hub = config_entry.runtime_data.hub
     albums = config_entry.runtime_data.albums
+
+    # immich_images.next_image: load a new image now instead of waiting for the timer
+    entity_platform.async_get_current_platform().async_register_entity_service(
+        SERVICE_NEXT_IMAGE, None, "async_next_image"
+    )
 
     recent_days = config_entry.options.get(CONF_RECENT_DAYS, DEFAULT_RECENT_DAYS)
 
@@ -122,6 +129,13 @@ class BaseImmichImage(ImageEntity):
     async def _async_refresh_timer(self, _now: datetime) -> None:
         """Load a new image; skipped while the previous refresh is still running."""
         await self._refresh(wait=False)
+
+    async def async_next_image(self) -> None:
+        """Load a new image now (the next_image action).
+
+        If a refresh is already running, wait for it: its image is the new one.
+        """
+        await self._refresh(wait=True)
 
     async def async_update(self) -> None:
         """Force a refresh of the image (e.g. with homeassistant.update_entity)."""

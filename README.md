@@ -100,3 +100,17 @@ The random recent image picks from images taken in the last 30 days by default. 
 ### Changing how often the image changes
 
 By default, each entity switches to a new image every 5 minutes. You can set the number of minutes (1 to 1440) on the integration's options page.
+
+### Showing the next image right away
+
+The `immich_images.next_image` action switches the targeted entities to a new random image without waiting for the interval. For example, to show the next image when the picture is tapped:
+
+```yaml
+type: picture-entity
+entity: image.immich_images_random_image
+tap_action:
+  action: perform-action
+  perform_action: immich_images.next_image
+  target:
+    entity_id: image.immich_images_random_image
+```
