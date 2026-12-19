@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from homeassistant import config_entries
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_API_KEY, CONF_HOST
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -76,3 +77,40 @@ async def test_options_flow(hass: HomeAssistant, config_entry, mock_immich):
     }
     state = hass.states.get("image.immich_images_random_recent_image")
     assert state.attributes["recent_days"] == 14
+
+
+async def test_reauth_flow_updates_api_key(hass: HomeAssistant, config_entry, mock_immich):
+    """A new, accepted API key is saved and the entry is reloaded with it."""
+    mock_immich()
+    config_entry.add_to_hass(hass)
+
+    result = await config_entry.start_reauth_flow(hass)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reauth_confirm"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_API_KEY: "new-api-key"}
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+    assert config_entry.data == {CONF_HOST: HOST, CONF_API_KEY: "new-api-key"}
+    assert config_entry.state is ConfigEntryState.LOADED
+
+
+async def test_reauth_flow_rejected_api_key(hass: HomeAssistant, config_entry, aioclient_mock):
+    """A new API key Immich rejects shows an error and keeps the old key."""
+    aioclient_mock.post(
+        f"{API}/auth/validateToken", status=401, json={"message": "Invalid"}, headers=JSON
+    )
+    config_entry.add_to_hass(hass)
+
+    result = await config_entry.start_reauth_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_API_KEY: "still-wrong"}
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "invalid_auth"}
+    assert config_entry.data[CONF_API_KEY] == "test-api-key"

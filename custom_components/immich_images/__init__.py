@@ -6,9 +6,9 @@ from dataclasses import dataclass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_API_KEY, CONF_HOST, Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 
-from .hub import ApiError, CannotConnect, ImmichHub
+from .hub import ApiError, CannotConnect, ImmichHub, InvalidAuth
 
 PLATFORMS: list[Platform] = [Platform.IMAGE]
 
@@ -35,11 +35,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ImmichConfigEntry) -> bo
     try:
         authenticated = await hub.authenticate()
         albums = await hub.list_all_albums() if authenticated else []
+    except InvalidAuth as error:
+        raise ConfigEntryAuthFailed("Immich does not accept the API key") from error
     except (CannotConnect, ApiError) as error:
         raise ConfigEntryNotReady(f"Cannot reach Immich: {error!r}") from error
 
     if not authenticated:
-        raise ConfigEntryError("Immich does not accept the API key")
+        # Home Assistant asks the user for a new API key (the reauth flow)
+        raise ConfigEntryAuthFailed("Immich does not accept the API key")
 
     entry.runtime_data = ImmichData(hub=hub, albums=albums)
     entry.async_on_unload(entry.add_update_listener(update_listener))

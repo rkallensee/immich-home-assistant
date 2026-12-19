@@ -24,7 +24,7 @@ from .const import (
     DOMAIN,
     SERVICE_NEXT_IMAGE,
 )
-from .hub import ImmichHub
+from .hub import ImmichHub, InvalidAuth
 
 # Random images asked for in one refresh. Each is tried in turn until one can be
 # shown; if none can, the entity keeps its current image until the next refresh.
@@ -207,6 +207,13 @@ class BaseImmichImage(ImageEntity):
                 len(asset_ids),
                 self.entity_id,
             )
+        except InvalidAuth:
+            # The API key was revoked or expired: ask the user for a new one.
+            # Home Assistant starts at most one reauth flow per entry.
+            _LOGGER.warning(
+                "Immich rejected the API key while loading an image for %s", self.entity_id
+            )
+            self.platform.config_entry.async_start_reauth(self.hass)
         except (HomeAssistantError, KeyError, TypeError, ValueError) as error:
             # Immich is unreachable, refuses the request or answers something
             # unexpected: keep showing the current image instead of failing

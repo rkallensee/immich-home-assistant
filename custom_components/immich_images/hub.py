@@ -68,9 +68,13 @@ class ImmichHub:
     ) -> Any:
         """Send a request that must succeed and return its decoded JSON body.
 
-        Any other answer raises ApiError.
+        A rejected API key raises InvalidAuth, any other answer ApiError.
         """
         status, body, _content_type = await self._request(method, path, payload)
+
+        if status in (401, 403):
+            _LOGGER.error("Error from API: API key rejected: %s", body[:_LOGGED_BODY_LENGTH])
+            raise InvalidAuth()
 
         if status != 200:
             _LOGGER.error(
@@ -133,6 +137,10 @@ class ImmichHub:
         status, body, content_type = await self._request(
             "GET", f"/api/assets/{asset_id}/thumbnail?size=preview", accept="*/*"
         )
+
+        if status in (401, 403):
+            _LOGGER.error("Error from API: API key rejected")
+            raise InvalidAuth()
 
         if status != 200:
             _LOGGER.error("Error from API: status=%d", status)

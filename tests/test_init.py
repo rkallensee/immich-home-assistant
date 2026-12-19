@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import aiohttp
 
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.core import HomeAssistant
 
 from .conftest import API, JSON
@@ -57,15 +57,26 @@ async def test_setup_retries_on_server_error(
     assert config_entry.state is ConfigEntryState.SETUP_RETRY
 
 
-async def test_setup_fails_on_rejected_api_key(
+def _reauth_flows(hass: HomeAssistant, config_entry) -> list:
+    return [
+        flow
+        for flow in hass.config_entries.flow.async_progress()
+        if flow["context"]["source"] == SOURCE_REAUTH
+        and flow["context"]["entry_id"] == config_entry.entry_id
+    ]
+
+
+async def test_setup_starts_reauth_on_rejected_api_key(
     hass: HomeAssistant, config_entry, aioclient_mock
 ):
-    """A rejected API key is not retried."""
+    """A rejected API key is not retried, but asks the user for a new one."""
     aioclient_mock.post(
         f"{API}/auth/validateToken", status=401, json={"message": "Invalid API key"}, headers=JSON
     )
     config_entry.add_to_hass(hass)
 
     await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
 
     assert config_entry.state is ConfigEntryState.SETUP_ERROR
+    assert len(_reauth_flows(hass, config_entry)) == 1

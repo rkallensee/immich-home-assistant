@@ -14,7 +14,7 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.immich_images.const import CONF_REFRESH_INTERVAL, CONF_WATCHED_ALBUMS
 
-from .conftest import ALBUM_ID, API
+from .conftest import ALBUM_ID, API, JSON
 from .test_init import ENTITY_IDS
 
 FAVORITE, RECENT, RANDOM, ALBUM = ENTITY_IDS
@@ -183,3 +183,28 @@ async def test_next_image_action(
     assert {"albumIds"} in [set(p["filter"]) - {"type", "visibility"} for p in payloads]
     assert hass.states.get(RANDOM).attributes["media_filename"] == "asset-1.jpg"
     assert hass.states.get(FAVORITE).attributes.get("media_filename") is None
+
+
+async def test_rejected_api_key_starts_reauth(
+    hass: HomeAssistant, config_entry, mock_immich, aioclient_mock
+):
+    """A key revoked while running asks the user for a new one and keeps the image."""
+    mock_immich()
+    await _setup(hass, config_entry)
+    first = await async_get_image(hass, RANDOM)
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(
+        f"{API}/search/random", status=401, json={"message": "Invalid API key"}, headers=JSON
+    )
+    await hass.data["image"].get_entity(RANDOM).async_update()
+    await hass.data["image"].get_entity(RECENT).async_update()
+    await hass.async_block_till_done()
+
+    flows = [
+        flow
+        for flow in hass.config_entries.flow.async_progress()
+        if flow["context"]["source"] == "reauth"
+    ]
+    assert len(flows) == 1
+    assert (await async_get_image(hass, RANDOM)).content == first.content

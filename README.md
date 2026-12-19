@@ -82,6 +82,8 @@ You will need to enter your instance's URL and an API key. You can generate it f
 
 <img src="assets/immich-api-key.png" width="600" alt="'API Keys' section on the Immich account settings page">
 
+If Immich stops accepting the API key (for example because it was deleted), Home Assistant asks you for a new one under Settings → Devices & services, without removing the integration.
+
 ### Exposing other albums
 
 By default, no albums are exposed as entities.
