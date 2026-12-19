@@ -34,7 +34,7 @@ icon: mdi:image-frame
 subview: true
 cards:
   - type: picture-entity
-    entity: image.immich_images_favorite_image
+    entity: image.immich_images_random_favorite_image
     show_state: false
     show_name: false
     aspect_ratio: "16:9"

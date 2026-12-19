@@ -201,7 +201,7 @@ class ImmichImageFavorite(BaseImmichImage):
     """Image entity for Immich that displays a random image from the user's favorites."""
 
     _attr_unique_id = "favorite_image"
-    _attr_name = "Immich Images: Random favorite image"
+    _attr_name = "Random favorite image"
     _favorites_only = True
 
 
@@ -209,14 +209,14 @@ class ImmichImageAll(BaseImmichImage):
     """Image entity for Immich that displays a random image from the whole library."""
 
     _attr_unique_id = "any_image"
-    _attr_name = "Immich Images: Random image"
+    _attr_name = "Random image"
 
 
 class ImmichImageRecent(BaseImmichImage):
     """Image entity for Immich that displays a random image taken in the last days."""
 
     _attr_unique_id = "recent_image"
-    _attr_name = "Immich Images: Random recent image"
+    _attr_name = "Random recent image"
 
     def __init__(self, hass: HomeAssistant, hub: ImmichHub, recent_days: int) -> None:
         """Initialize the Immich image entity."""
@@ -239,4 +239,4 @@ class ImmichImageAlbum(BaseImmichImage):
         super().__init__(hass, hub)
         self._album_id = album_id
         self._attr_unique_id = album_id
-        self._attr_name = f"Immich Images: {album_name}"
+        self._attr_name = album_name
