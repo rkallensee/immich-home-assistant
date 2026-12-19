@@ -22,7 +22,8 @@
             "init": {
                 "data": {
                     "watched_albums": "Albums for which entities will be created",
-                    "recent_days": "Number of days the \"Random recent image\" picks from"
+                    "recent_days": "Number of days the \"Random recent image\" picks from",
+                    "refresh_interval": "Minutes between two new images"
                 }
             }
         },

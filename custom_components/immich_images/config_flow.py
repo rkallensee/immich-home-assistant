@@ -14,7 +14,16 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import config_validation as cv
 
-from .const import CONF_RECENT_DAYS, CONF_WATCHED_ALBUMS, DEFAULT_RECENT_DAYS, DOMAIN
+from .const import (
+    CONF_RECENT_DAYS,
+    CONF_REFRESH_INTERVAL,
+    CONF_WATCHED_ALBUMS,
+    DEFAULT_RECENT_DAYS,
+    DEFAULT_REFRESH_INTERVAL,
+    DOMAIN,
+    MAX_REFRESH_INTERVAL,
+    MIN_REFRESH_INTERVAL,
+)
 from .hub import ApiError, CannotConnect, ImmichHub, InvalidAuth
 
 _LOGGER = logging.getLogger(__name__)
@@ -136,6 +145,15 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                             CONF_RECENT_DAYS, DEFAULT_RECENT_DAYS
                         ),
                     ): vol.All(vol.Coerce(int), vol.Range(min=1, max=3650)),
+                    vol.Required(
+                        CONF_REFRESH_INTERVAL,
+                        default=self.config_entry.options.get(
+                            CONF_REFRESH_INTERVAL, DEFAULT_REFRESH_INTERVAL
+                        ),
+                    ): vol.All(
+                        vol.Coerce(int),
+                        vol.Range(min=MIN_REFRESH_INTERVAL, max=MAX_REFRESH_INTERVAL),
+                    ),
                 }
             ),
         )

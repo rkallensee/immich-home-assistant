@@ -57,7 +57,7 @@ You could even display in onto a Nest Hub device with the [Home Assistant Cast](
 
 ## How does it work?
 
-The integration provides several `image` entities. Each entity will switch to a new random image every 5 minutes.
+The integration provides several `image` entities. Each entity will switch to a new random image every 5 minutes (configurable, see below).
 
 | Entity | Shows |
 | --- | --- |
@@ -96,3 +96,7 @@ You can expose more albums on the integration's options page.
 ### Changing the period of the random recent image
 
 The random recent image picks from images taken in the last 30 days by default. You can change the number of days on the integration's options page.
+
+### Changing how often the image changes
+
+By default, each entity switches to a new image every 5 minutes. You can set the number of minutes (1 to 1440) on the integration's options page.

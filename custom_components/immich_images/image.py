@@ -10,13 +10,19 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
 from . import ImmichConfigEntry
-from .const import CONF_RECENT_DAYS, CONF_WATCHED_ALBUMS, DEFAULT_RECENT_DAYS, DOMAIN
+from .const import (
+    CONF_RECENT_DAYS,
+    CONF_REFRESH_INTERVAL,
+    CONF_WATCHED_ALBUMS,
+    DEFAULT_RECENT_DAYS,
+    DEFAULT_REFRESH_INTERVAL,
+    DOMAIN,
+)
 from .hub import ImmichHub
-
-SCAN_INTERVAL = timedelta(minutes=5)
 
 # Random images asked for in one refresh. Each is tried in turn until one can be
 # shown; if none can, the entity keeps its current image until the next refresh.
@@ -68,8 +74,9 @@ class BaseImmichImage(ImageEntity):
 
     _attr_has_entity_name = True
 
-    # We want to get a new image every so often, as defined by the refresh interval
-    _attr_should_poll = True
+    # Home Assistant's polling interval is the same for all entries, so each
+    # entity runs its own timer with the interval set in the entry's options
+    _attr_should_poll = False
 
     _current_image_bytes: bytes | None = None
 
@@ -98,8 +105,26 @@ class BaseImmichImage(ImageEntity):
             model="Image Server",
         )
 
+    async def async_added_to_hass(self) -> None:
+        """Start loading a new image at the configured interval."""
+        await super().async_added_to_hass()
+
+        minutes = self.platform.config_entry.options.get(
+            CONF_REFRESH_INTERVAL, DEFAULT_REFRESH_INTERVAL
+        )
+        # Stopped when the entity is removed, e.g. when changed options reload the entry
+        self.async_on_remove(
+            async_track_time_interval(
+                self.hass, self._async_refresh_timer, timedelta(minutes=minutes)
+            )
+        )
+
+    async def _async_refresh_timer(self, _now: datetime) -> None:
+        """Load a new image; skipped while the previous refresh is still running."""
+        await self._refresh(wait=False)
+
     async def async_update(self) -> None:
-        """Force a refresh of the image."""
+        """Force a refresh of the image (e.g. with homeassistant.update_entity)."""
         await self._refresh(wait=False)
 
     async def async_image(self) -> bytes | None:
