@@ -6,7 +6,6 @@ from datetime import datetime, timezone
 import json
 import logging
 from typing import Any
-from urllib.parse import urljoin
 
 import aiohttp
 
@@ -34,7 +33,11 @@ class ImmichHub:
         """Initialize."""
         # Home Assistant's shared session: it reuses connections and is closed by Home Assistant
         self._session = async_get_clientsession(hass)
+        # Kept as configured: the device is identified by it
         self.host = host
+        # No trailing slash, so that the path prefix of a reverse proxy
+        # (e.g. https://example.com/immich) is kept in front of /api/...
+        self._base_url = host.rstrip("/")
         self.api_key = api_key
 
     async def _request(
@@ -48,7 +51,7 @@ class ImmichHub:
 
         A connection problem or a timeout raises CannotConnect.
         """
-        url = urljoin(self.host, path)
+        url = f"{self._base_url}{path}"
         headers = {"Accept": accept, _HEADER_API_KEY: self.api_key}
 
         try:
